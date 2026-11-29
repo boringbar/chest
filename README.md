@@ -17,7 +17,7 @@ It is a small, open-source alternative to [Ice](https://github.com/jordanbaird/I
 | …and leave it left of the dot | It is hidden there, and comes back in the same place while Chest is open. |
 | ⌘-drag a hidden item right of the dot (while Chest is open) | It stays in the menu bar for good. |
 | Click the dot | The hidden items come back left of it, the drawer opens under it, and the dot becomes a ring. |
-| Click an item in the drawer | Its menu opens right under it; the item itself stays out of the menu bar. An item with a popover instead of a menu opens it where the item last was. |
+| Click an item in the drawer | Its menu opens right under it; the item itself stays out of the menu bar. An item with a popover instead of a menu opens it where the item last was. One that can't open that way (a SwiftUI window, or a popover whose app started hidden) comes back right of the dot while it is open. |
 | Drag an item out of the drawer to the menu bar | It goes back there, where a marker shows: left of the dot it is hidden there, right of it it stays. |
 | Right-click an item in the drawer | **Remove from Chest** puts it back in the menu bar for good. |
 | Click elsewhere, click the dot again, or press Esc | Chest closes: the drawer goes and the hidden items go back once their menus close. |

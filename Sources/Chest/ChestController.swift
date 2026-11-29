@@ -908,9 +908,14 @@ final class ChestController {
     /// window above normal ones (a popover or panel). An overlay covering the menu bar is
     /// neither: counting one kept the chest from ever closing.
     private func isHiddenItemShowingUI() -> Bool {
-        if !MenuBarGeometry.menuBarMenus(Screens.openMenus, menuBars: Screens.menuBars).isEmpty { return true }
-        let pids = Set(store.hidden.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.processIdentifier })
-        return !Screens.itemWindows(of: pids).isEmpty
+        isShowingUI(pids: Set(store.hidden.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.processIdentifier }))
+    }
+
+    /// Whether a menu hangs from the menu bar, or one of `pids` shows a window above normal
+    /// ones that hangs below the bar (a popover or panel), as what an item opens does.
+    private func isShowingUI(pids: Set<pid_t>) -> Bool {
+        !MenuBarGeometry.menuBarMenus(Screens.openMenus, menuBars: Screens.menuBars).isEmpty
+            || !Screens.itemWindows(of: pids).isEmpty
     }
 
     /// Closes only the drawer; the chest stays open.
@@ -957,7 +962,25 @@ final class ChestController {
                 self.drawer.popUp(self.makeMenu(entries), under: bundleID)
             } else {
                 self.closeChest()
+                // The item's app, and for a helper the app it belongs to: either may answer.
+                let apps = [bundleID] + [MenuBarSwitches.listingApps()[bundleID]].compactMap { $0 }
+                let pids = Set(apps.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.map(\.processIdentifier))
+                let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
                 await Task.detached { MenuBarItems.press(extra) }.value
+                // A popover opens where the item was last drawn, but not if the item was never
+                // drawn since its app started (switched off at login, say). A SwiftUI window
+                // extra (`MenuBarExtra` with the window style) ignores a press, switched off or
+                // not, and opens only on a real click in the menu bar. Either way nothing
+                // shows; those are opened in the menu bar instead.
+                for _ in 0..<20 {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    // Reopened meanwhile, or opened otherwise: no longer this one's to open.
+                    guard !self.isOpen, self.opened == nil else { return }
+                    let nowFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                    if self.isShowingUI(pids: pids) || (nowFront != front && nowFront.map(pids.contains) == true) { return }
+                }
+                log("\(bundleID) showed nothing on a press while hidden; opening it in the menu bar")
+                self.openInMenuBar(bundleID)
             }
         }
     }
@@ -1096,9 +1119,7 @@ final class ChestController {
     /// Whether the opened item shows something: a menu hanging from the menu bar, or a
     /// window of its app above normal windows (a popover or panel).
     private func isOpenedItemShowingUI() -> Bool {
-        if !MenuBarGeometry.menuBarMenus(Screens.openMenus, menuBars: Screens.menuBars).isEmpty { return true }
-        guard let pid = opened?.pid else { return false }
-        return !Screens.itemWindows(of: [pid]).isEmpty
+        isShowingUI(pids: Set([opened?.pid].compactMap { $0 }))
     }
 
     /// Puts the opened item back once what it opened has closed, or after a click outside
