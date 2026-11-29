@@ -158,6 +158,13 @@ final class MenuBarGeometryTests: XCTestCase {
         XCTAssertTrue(MenuBarGeometry.coversMenuBar(overlay, menuBars: [bar]))
         XCTAssertTrue(MenuBarGeometry.coversMenuBar(strip, menuBars: [bar]))
         XCTAssertFalse(MenuBarGeometry.coversMenuBar(statusMenu, menuBars: [bar]))
+        // Measured on a 30-point bar: a popover's arrow reaches 4 points into it. It is what
+        // an item opened. A window reaching past the bar's middle covers it.
+        let tallBar = CGRect(x: 0, y: 848, width: 1470, height: 30)
+        let popover = CGRect(x: 1111, y: 848 + 4 - 106, width: 266, height: 106)
+        XCTAssertFalse(MenuBarGeometry.coversMenuBar(popover, menuBars: [tallBar]))
+        XCTAssertFalse(MenuBarGeometry.coversMenuBar(CGRect(x: 0, y: 763, width: 200, height: 100), menuBars: [tallBar]))
+        XCTAssertTrue(MenuBarGeometry.coversMenuBar(CGRect(x: 0, y: 764, width: 200, height: 100), menuBars: [tallBar]))
         // A popover or panel elsewhere on screen does not cover it either.
         XCTAssertFalse(MenuBarGeometry.coversMenuBar(CGRect(x: 400, y: 300, width: 300, height: 200), menuBars: [bar]))
     }

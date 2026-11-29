@@ -23,12 +23,13 @@ public enum MenuBarGeometry {
         }
     }
 
-    /// Whether `window` reaches into one of `menuBars`. What a menu bar item opens (a menu,
-    /// a popover, a panel) hangs below the bar; a window that covers it is something else,
-    /// such as a full-screen overlay.
+    /// Whether `window` covers one of `menuBars`, reaching past its middle. What a menu bar
+    /// item opens (a menu, a popover, a panel) hangs below the bar, a popover's arrow a few
+    /// points into it (measured on macOS 27: 4 points of a 30-point bar); a window that covers
+    /// it is something else, such as a full-screen overlay.
     public static func coversMenuBar(_ window: CGRect, menuBars: [CGRect]) -> Bool {
         menuBars.contains { bar in
-            window.maxY > bar.minY + menuOverlap && window.minY < bar.maxY
+            window.maxY > bar.midY && window.minY < bar.maxY
                 && window.maxX > bar.minX && window.minX < bar.maxX
         }
     }
