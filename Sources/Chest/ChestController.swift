@@ -90,6 +90,10 @@ final class ChestController {
     /// Apps Chest hides whose allow-list entry went away (see `relist`). An entry MenuBarAgent
     /// makes for one again is allowed by default, which is not the user switching it on.
     private var lostEntries: Set<String> = []
+    /// Items that ignore a press even when shown and open only on a real click (a SwiftUI
+    /// window extra), learnt while Chest runs. They are opened in the menu bar from the
+    /// drawer straight away, rather than after a second's wait for a press that does nothing.
+    private var ignoresPress: Set<String> = []
     private let ownBundleID = Bundle.main.bundleIdentifier
     private static let dotAutosaveName = "app.boringbar.chest.dot"
     /// The dot's key among MenuBarAgent's positions. It names an app by its bundle identifier,
@@ -237,6 +241,7 @@ final class ChestController {
         var license = attributes
         license[.paragraphStyle] = spaced
         credits.append(NSAttributedString(string: "Open source under the MIT License\n", attributes: license))
+        link[.link] = URL(string: "https://github.com/boringbar/chest")!
         credits.append(NSAttributedString(string: "https://github.com/boringbar/chest", attributes: link))
         return credits
     }
@@ -960,6 +965,9 @@ final class ChestController {
             if let entries, !entries.isEmpty {
                 guard self.drawer.isVisible else { return }
                 self.drawer.popUp(self.makeMenu(entries), under: bundleID)
+            } else if self.ignoresPress.contains(bundleID) {
+                self.closeChest()
+                self.openInMenuBar(bundleID)
             } else {
                 self.closeChest()
                 // The item's app, and for a helper the app it belongs to: either may answer.
@@ -1073,12 +1081,29 @@ final class ChestController {
                 self.showNotice("Couldn’t open \(name)", detail: "Its item didn’t come back to the menu bar. There may not be room for it.")
                 return
             }
+            // Most items open on a press; a few take only a real click, and those known to
+            // are clicked straight away.
+            if self.ignoresPress.contains(bundleID) {
+                // MenuBarAgent may still be sliding the item into place; a click on a frame
+                // read mid-way could land on a neighbour. Two equal reads in a row will do.
+                var last: CGRect?
+                for _ in 0..<8 {
+                    let frame = await Task.detached { MenuBarItems.frame(of: bundleID) }.value
+                    if let frame, frame == last { break }
+                    last = frame
+                    try? await Task.sleep(for: .milliseconds(40))
+                }
+                guard self.opened?.bundleID == bundleID else { return }
+                await self.click(bundleID)
+                self.watchOpened()
+                return
+            }
             await Task.detached { MenuBarItems.press(element) }.value
-            // Most items open on a press; a few take only a real click.
             try? await Task.sleep(for: .milliseconds(350))
             guard self.opened?.bundleID == bundleID else { return }
             if !self.isOpenedItemShowingUI() {
                 log("\(bundleID) ignored the press; clicking it")
+                self.ignoresPress.insert(bundleID)
                 await self.click(bundleID)
             }
             self.watchOpened()
