@@ -33,6 +33,9 @@ final class DrawerPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         hidesOnDeactivate = false
+        // Chest stays in the background while the drawer is open, and AppKit shows tooltips
+        // only for the active app unless the window asks for them.
+        allowsToolTipsWhenApplicationIsInactive = true
         animationBehavior = .none
 
         effectView.material = .menu
