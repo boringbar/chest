@@ -34,6 +34,26 @@ public enum MenuBarGeometry {
         }
     }
 
+    /// How much the margins of a window listed round what it shows may differ, in points.
+    public static let marginTolerance: CGFloat = 1
+
+    /// The part of `window` that shows, given the frames of its app's off-screen windows at
+    /// the same level (`offScreen`). Measured on macOS 27.2 with an external display as the
+    /// main one: a status item's menu, 236 by 258 points hanging 1 point below the bar, is
+    /// listed on screen 75 points larger on every side, its top 44 points above the screen,
+    /// and the menu itself is listed off screen. Taken whole, it covered the menu bar, so it
+    /// was no menu, and a click in it closed the chest. So a window with an off-screen one
+    /// centred inside it, the same margin on every side, is taken as that one. Any other
+    /// window is returned as is: this only ever shrinks a frame to one the app listed.
+    public static func shownFrame(_ window: CGRect, offScreen: [CGRect]) -> CGRect {
+        offScreen.first { inner in
+            guard inner.width >= minVisibleSide, inner.height >= minVisibleSide else { return false }
+            let margins = [inner.minX - window.minX, window.maxX - inner.maxX, inner.minY - window.minY, window.maxY - inner.maxY]
+            guard let least = margins.min(), let most = margins.max() else { return false }
+            return least > 0 && most - least <= marginTolerance
+        } ?? window
+    }
+
     /// Least opacity, and least width and height in points, of a window that shows anything.
     public static let minVisibleAlpha = 0.05
     public static let minVisibleSide: CGFloat = 4

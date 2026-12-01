@@ -243,21 +243,29 @@ enum Screens {
         return windows().filter { pids.contains($0.pid) && $0.level > 0 && !MenuBarGeometry.coversMenuBar($0.frame, menuBars: bars) }.map(\.frame)
     }
 
-    /// On-screen windows, optionally only those at `level`, with owner and Cocoa frame.
-    /// Windows that show nothing (nearly transparent or a few points wide) are left out: some
-    /// utilities keep one on screen for good (`MenuBarGeometry.isVisible`).
+    /// On-screen windows, optionally only those at `level`, with owner and the Cocoa frame of
+    /// what they show: a menu listed with a margin round it, beside an off-screen window that
+    /// is the menu itself, is taken as that one (`MenuBarGeometry.shownFrame`). Windows that
+    /// show nothing (nearly transparent or a few points wide) are left out: some utilities
+    /// keep one on screen for good (`MenuBarGeometry.isVisible`).
     @MainActor static func windows(atLevel level: Int? = nil) -> [(pid: pid_t, level: Int, frame: CGRect)] {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
-        return list.compactMap { info in
+        let listed: [(pid: pid_t, level: Int, rect: CGRect, onScreen: Bool, alpha: Double)] = list.compactMap { info in
             let layer = info[kCGWindowLayer as String] as? Int ?? 0
             if let level, layer != level { return nil }
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds),
-                  MenuBarGeometry.isVisible(rect, alpha: info[kCGWindowAlpha as String] as? Double ?? 1) else { return nil }
-            return (pid, layer, flipped(rect))
+                  let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
+            return (pid, layer, rect, info[kCGWindowIsOnscreen as String] as? Bool ?? false, info[kCGWindowAlpha as String] as? Double ?? 1)
+        }
+        // The list holds hundreds of windows from every Space; group the off-screen ones once.
+        let offScreen = Dictionary(grouping: listed.filter { !$0.onScreen }) { "\($0.pid):\($0.level)" }
+        return listed.compactMap { window in
+            guard window.onScreen, MenuBarGeometry.isVisible(window.rect, alpha: window.alpha) else { return nil }
+            let inner = offScreen["\(window.pid):\(window.level)"]?.map(\.rect) ?? []
+            return (window.pid, window.level, flipped(MenuBarGeometry.shownFrame(window.rect, offScreen: inner)))
         }
     }
 }
