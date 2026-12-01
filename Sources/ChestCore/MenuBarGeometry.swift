@@ -34,6 +34,19 @@ public enum MenuBarGeometry {
         }
     }
 
+    /// Least opacity, and least width and height in points, of a window that shows anything.
+    public static let minVisibleAlpha = 0.05
+    public static let minVisibleSide: CGFloat = 4
+
+    /// Whether a window with `frame` and `alpha` shows anything. Some utilities keep a window
+    /// on screen at a high level that is nearly transparent, tiny or both, to keep a service
+    /// going: MonitorControl's "Gamma Activity Enforcer" is 1 by 1 point at 0.01 opacity, at
+    /// the screen saver level. Taken for an open popover, it kept hidden items from ever
+    /// going back.
+    public static func isVisible(_ frame: CGRect, alpha: Double) -> Bool {
+        alpha >= minVisibleAlpha && frame.width >= minVisibleSide && frame.height >= minVisibleSide
+    }
+
     /// Whether a click at `point` is outside every menu bar, every menu hanging from one,
     /// and every rectangle in `keep` (the drawer, say).
     public static func isOutside(_ point: CGPoint, menuBars: [CGRect], menus: [CGRect], keep: [CGRect] = []) -> Bool {

@@ -244,7 +244,8 @@ enum Screens {
     }
 
     /// On-screen windows, optionally only those at `level`, with owner and Cocoa frame.
-    /// Fully transparent windows are left out: nothing shows there.
+    /// Windows that show nothing (nearly transparent or a few points wide) are left out: some
+    /// utilities keep one on screen for good (`MenuBarGeometry.isVisible`).
     @MainActor static func windows(atLevel level: Int? = nil) -> [(pid: pid_t, level: Int, frame: CGRect)] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
@@ -252,10 +253,10 @@ enum Screens {
         return list.compactMap { info in
             let layer = info[kCGWindowLayer as String] as? Int ?? 0
             if let level, layer != level { return nil }
-            if let alpha = info[kCGWindowAlpha as String] as? Double, alpha <= 0 { return nil }
             guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
+                  let rect = CGRect(dictionaryRepresentation: bounds),
+                  MenuBarGeometry.isVisible(rect, alpha: info[kCGWindowAlpha as String] as? Double ?? 1) else { return nil }
             return (pid, layer, flipped(rect))
         }
     }

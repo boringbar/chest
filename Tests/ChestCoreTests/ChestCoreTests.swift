@@ -169,6 +169,17 @@ final class MenuBarGeometryTests: XCTestCase {
         XCTAssertFalse(MenuBarGeometry.coversMenuBar(CGRect(x: 400, y: 300, width: 300, height: 200), menuBars: [bar]))
     }
 
+    func testWindowsThatShowNothing() {
+        // Measured: MonitorControl's "Gamma Activity Enforcer", on screen for good.
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 0, y: 0, width: 1, height: 1), alpha: 0.01))
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 0, y: 0, width: 1, height: 1), alpha: 1))
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 400, y: 300, width: 300, height: 200), alpha: 0.01))
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 400, y: 300, width: 300, height: 200), alpha: 0))
+        // A popover, a menu.
+        XCTAssertTrue(MenuBarGeometry.isVisible(CGRect(x: 1111, y: 746, width: 266, height: 106), alpha: 1))
+        XCTAssertTrue(MenuBarGeometry.isVisible(CGRect(x: 691, y: 760, width: 175, height: 93), alpha: 0.5))
+    }
+
     func testOutsideClicks() {
         let menu = CGRect(x: 1150, y: 760, width: 160, height: 92)
         let drawer = CGRect(x: 1100, y: 810, width: 200, height: 38)
