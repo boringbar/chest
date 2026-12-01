@@ -169,6 +169,43 @@ final class MenuBarGeometryTests: XCTestCase {
         XCTAssertFalse(MenuBarGeometry.coversMenuBar(CGRect(x: 400, y: 300, width: 300, height: 200), menuBars: [bar]))
     }
 
+    func testMenusListedWithAMargin() {
+        // Measured on a 1920×1080 main display with a 30-point bar, in window list (top-left)
+        // coordinates: MonitorControl's menu listed on screen as 386×408 at (1344, -44), and
+        // off screen as the menu itself, 236×258 at (1419, 31), hanging 1 point below the bar.
+        let listed = CGRect(x: 1344, y: -44, width: 386, height: 408)
+        let menu = CGRect(x: 1419, y: 31, width: 236, height: 258)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(listed, offScreen: [menu]), menu)
+        // Ollama's, measured alongside: 460×363 at (1312, -44) around 310×213 at (1387, 31).
+        let ollama = CGRect(x: 1387, y: 31, width: 310, height: 213)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(CGRect(x: 1312, y: -44, width: 460, height: 363), offScreen: [menu, ollama]), ollama)
+        // In Cocoa coordinates the menu then hangs from the bar, and a click in it is inside.
+        let bar = CGRect(x: 0, y: 1049, width: 1920, height: 31)
+        let cocoaMenu = CGRect(x: 1419, y: 1080 - 31 - 258, width: 236, height: 258)
+        XCTAssertEqual(MenuBarGeometry.menuBarMenus([cocoaMenu], menuBars: [bar]), [cocoaMenu])
+        XCTAssertFalse(MenuBarGeometry.isOutside(CGPoint(x: 1579, y: 986), menuBars: [bar], menus: [cocoaMenu]))
+        // Without such a window, nothing changes: an overlay poking above the screen still
+        // covers the bar. Nor does an off-screen window that is not centred inside, the same
+        // margin all round, or one that is the window itself or larger.
+        let notchPanel = CGRect(x: 800, y: -20, width: 300, height: 80)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(notchPanel, offScreen: []), notchPanel)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(listed, offScreen: [CGRect(x: 1419, y: 31, width: 200, height: 258)]), listed)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(listed, offScreen: [CGRect(x: 1350, y: 31, width: 236, height: 258)]), listed)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(listed, offScreen: [listed, listed.insetBy(dx: -10, dy: -10)]), listed)
+        XCTAssertEqual(MenuBarGeometry.shownFrame(listed, offScreen: [listed.insetBy(dx: 192, dy: 192)]), listed)
+    }
+
+    func testWindowsThatShowNothing() {
+        // Measured: MonitorControl's "Gamma Activity Enforcer", on screen for good.
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 0, y: 0, width: 1, height: 1), alpha: 0.01))
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 0, y: 0, width: 1, height: 1), alpha: 1))
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 400, y: 300, width: 300, height: 200), alpha: 0.01))
+        XCTAssertFalse(MenuBarGeometry.isVisible(CGRect(x: 400, y: 300, width: 300, height: 200), alpha: 0))
+        // A popover, a menu.
+        XCTAssertTrue(MenuBarGeometry.isVisible(CGRect(x: 1111, y: 746, width: 266, height: 106), alpha: 1))
+        XCTAssertTrue(MenuBarGeometry.isVisible(CGRect(x: 691, y: 760, width: 175, height: 93), alpha: 0.5))
+    }
+
     func testOutsideClicks() {
         let menu = CGRect(x: 1150, y: 760, width: 160, height: 92)
         let drawer = CGRect(x: 1100, y: 810, width: 200, height: 38)
