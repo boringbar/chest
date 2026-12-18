@@ -252,6 +252,9 @@ final class ChestController {
         menu.addItem(ClosureMenuItem(title: isOpen ? "Close Chest" : "Open Chest") { [weak self] in
             self?.dotClicked()
         })
+        let asList = ClosureMenuItem(title: "Show Drawer as List") { DrawerPanel.showsList.toggle() }
+        asList.state = DrawerPanel.showsList ? .on : .off
+        menu.addItem(asList)
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: "Permissions") { [weak self] in self?.onNeedsPermissions?() })
         if Bundle.main.bundleURL.pathExtension == "app" {

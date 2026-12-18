@@ -21,7 +21,7 @@ It is a small, open-source alternative to [Ice](https://github.com/jordanbaird/I
 | Drag an item out of the drawer to the menu bar | It goes back there, where a marker shows: left of the dot it is hidden there, right of it it stays. |
 | Right-click an item in the drawer | **Remove from Chest** puts it back in the menu bar for good. |
 | Click elsewhere, click the dot again, or press Esc | Chest closes: the drawer goes and the hidden items go back once their menus close. |
-| Right-click the dot | Open at Login, Permissions, About, Quit. |
+| Right-click the dot | Show Drawer as List (rows with names instead of a grid of icons), Open at Login, Permissions, About, Quit. |
 
 Quitting Chest puts every item back in the menu bar; the next launch tucks them away again.
 

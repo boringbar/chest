@@ -20,6 +20,15 @@ final class DrawerPanel: NSPanel {
     private static let itemSize = NSSize(width: 34, height: 28)
     /// Icons per row; more wrap to the next, so a full chest grows down, not off the screen.
     private static let columns = 10
+    /// A row of the list layout, which shows each item with its name, like Live Activities.
+    private static let rowSize = NSSize(width: 260, height: 44)
+
+    private static let listKey = "drawerAsList"
+    /// The drawer lists its items in rows instead of a grid of icons.
+    static var showsList: Bool {
+        get { UserDefaults.standard.bool(forKey: listKey) }
+        set { UserDefaults.standard.set(newValue, forKey: listKey) }
+    }
 
     private let effectView = NSVisualEffectView()
     private let stack = NSStackView()
@@ -142,16 +151,20 @@ final class DrawerPanel: NSPanel {
             stack.addArrangedSubview(container)
             return
         }
+        let asList = Self.showsList
+        let columns = asList ? 1 : Self.columns
         var row: NSStackView?
         for (index, info) in items.enumerated() {
-            if index % Self.columns == 0 {
+            if index % columns == 0 {
                 let next = NSStackView()
                 next.orientation = .horizontal
                 next.spacing = 2
                 stack.addArrangedSubview(next)
                 row = next
             }
-            let view = DrawerItemView(info: info, size: Self.itemSize)
+            let view = asList
+                ? DrawerItemView(info: info, size: Self.rowSize, asRow: true, separated: index < items.count - 1)
+                : DrawerItemView(info: info, size: Self.itemSize)
             view.onOpen = { [weak self] in self?.onOpen?(info.bundleID) }
             view.onRemove = { [weak self] in self?.onRemove?(info.bundleID) }
             view.onDragMove = { [weak self] point in self?.onDragMove?(info.bundleID, point) ?? false }
@@ -161,7 +174,8 @@ final class DrawerPanel: NSPanel {
     }
 }
 
-/// One item in the drawer: the app's icon, highlighted under the pointer like a menu bar item.
+/// One item in the drawer: the app's icon, highlighted under the pointer like a menu bar item,
+/// or as a row, the icon with the app's name beside it.
 @MainActor
 private final class DrawerItemView: NSView {
     var onOpen: (() -> Void)?
@@ -175,6 +189,9 @@ private final class DrawerItemView: NSView {
 
     private let info: AppInfo
     private let size: NSSize
+    private let asRow: Bool
+    /// A line under the row, between it and the next.
+    private let separated: Bool
     private var isHovered = false { didSet { needsDisplay = true } }
     private var isPressed = false { didSet { needsDisplay = true } }
     private var mouseDownPoint: NSPoint?
@@ -183,9 +200,11 @@ private final class DrawerItemView: NSView {
     private var dragImage: DragImageWindow?
     private var canDrop = false
 
-    init(info: AppInfo, size: NSSize) {
+    init(info: AppInfo, size: NSSize, asRow: Bool = false, separated: Bool = false) {
         self.info = info
         self.size = size
+        self.asRow = asRow
+        self.separated = separated
         super.init(frame: NSRect(origin: .zero, size: size))
         toolTip = info.name
         setAccessibilityElement(true)
@@ -206,6 +225,10 @@ private final class DrawerItemView: NSView {
             NSColor.labelColor.withAlphaComponent(isPressed || isOpen ? 0.2 : 0.1).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6).fill()
         }
+        if asRow {
+            drawRow()
+            return
+        }
         let side: CGFloat = info.icon.isTemplate ? 16 : 20
         let rect = NSRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
         if info.icon.isTemplate {
@@ -220,6 +243,48 @@ private final class DrawerItemView: NSView {
         } else {
             info.icon.draw(in: rect, from: .zero, operation: .sourceOver, fraction: info.isRunning ? 1 : 0.45)
         }
+    }
+
+    /// Icon tile, then the name over a status line, as in Live Activities.
+    private func drawRow() {
+        let tile = NSRect(x: 8, y: (bounds.height - 30) / 2, width: 30, height: 30)
+        drawIcon(in: tile)
+        let textX = tile.maxX + 10
+        let truncating = NSMutableParagraphStyle()
+        truncating.lineBreakMode = .byTruncatingTail
+        let width = bounds.width - textX - 8
+        (info.name as NSString).draw(in: NSRect(x: textX, y: bounds.midY, width: width, height: 17), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: truncating,
+        ])
+        ((info.isRunning ? "Running" : "Not running") as NSString).draw(in: NSRect(x: textX, y: bounds.midY - 16, width: width, height: 15), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: truncating,
+        ])
+        if separated {
+            NSColor.separatorColor.setFill()
+            NSRect(x: textX, y: 0, width: bounds.width - textX, height: 0.5).fill()
+        }
+    }
+
+    private func drawIcon(in tile: NSRect) {
+        guard info.icon.isTemplate else {
+            info.icon.draw(in: tile, from: .zero, operation: .sourceOver, fraction: info.isRunning ? 1 : 0.45)
+            return
+        }
+        // Symbols get a tile of their own, so they line up with the app icons.
+        NSColor.quaternaryLabelColor.setFill()
+        NSBezierPath(roundedRect: tile.insetBy(dx: 2, dy: 2), xRadius: 6, yRadius: 6).fill()
+        let rect = tile.insetBy(dx: 7, dy: 7)
+        let tinted = NSImage(size: rect.size, flipped: false) { drawRect in
+            self.info.icon.draw(in: drawRect)
+            NSColor.labelColor.set()
+            drawRect.fill(using: .sourceAtop)
+            return true
+        }
+        tinted.draw(in: rect)
     }
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }
