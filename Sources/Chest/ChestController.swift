@@ -917,10 +917,19 @@ final class ChestController {
     }
 
     /// Whether a menu hangs from the menu bar, or one of `pids` shows a window above normal
-    /// ones that hangs below the bar (a popover or panel), as what an item opens does.
+    /// ones that hangs from the bar (a popover or panel), as what an item opens does.
     private func isShowingUI(pids: Set<pid_t>) -> Bool {
         !MenuBarGeometry.menuBarMenus(Screens.openMenus, menuBars: Screens.menuBars).isEmpty
             || !Screens.itemWindows(of: pids).isEmpty
+    }
+
+    /// Whether a press of an item showed something: a menu hanging from the menu bar, or a
+    /// window of `pids` above normal ones that was not on screen before it (`before`, from
+    /// `Screens.raisedWindowIDs`), wherever it opened. Unlike `isShowingUI(pids:)`, a panel
+    /// away from the bar (a launcher) counts, and a widget the app kept on screen does not.
+    private func showedUI(pids: Set<pid_t>, since before: Set<CGWindowID>) -> Bool {
+        !MenuBarGeometry.menuBarMenus(Screens.openMenus, menuBars: Screens.menuBars).isEmpty
+            || !Screens.windows(of: pids, shownSince: before).isEmpty
     }
 
     /// Closes only the drawer; the chest stays open.
@@ -974,6 +983,7 @@ final class ChestController {
                 let apps = [bundleID] + [MenuBarSwitches.listingApps()[bundleID]].compactMap { $0 }
                 let pids = Set(apps.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }.map(\.processIdentifier))
                 let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                let before = Screens.raisedWindowIDs(of: pids)
                 await Task.detached { MenuBarItems.press(extra) }.value
                 // A popover opens where the item was last drawn, but not if the item was never
                 // drawn since its app started (switched off at login, say). A SwiftUI window
@@ -985,7 +995,7 @@ final class ChestController {
                     // Reopened meanwhile, or opened otherwise: no longer this one's to open.
                     guard !self.isOpen, self.opened == nil else { return }
                     let nowFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
-                    if self.isShowingUI(pids: pids) || (nowFront != front && nowFront.map(pids.contains) == true) { return }
+                    if self.showedUI(pids: pids, since: before) || (nowFront != front && nowFront.map(pids.contains) == true) { return }
                 }
                 log("\(bundleID) showed nothing on a press while hidden; opening it in the menu bar")
                 self.openInMenuBar(bundleID)
@@ -1098,13 +1108,23 @@ final class ChestController {
                 self.watchOpened()
                 return
             }
+            let pids = Set([self.opened?.pid].compactMap { $0 })
+            let before = Screens.raisedWindowIDs(of: pids)
             await Task.detached { MenuBarItems.press(element) }.value
             try? await Task.sleep(for: .milliseconds(350))
             guard self.opened?.bundleID == bundleID else { return }
-            if !self.isOpenedItemShowingUI() {
-                log("\(bundleID) ignored the press; clicking it")
-                self.ignoresPress.insert(bundleID)
-                await self.click(bundleID)
+            if !self.showedUI(pids: pids, since: before) {
+                if !before.isSubset(of: Screens.raisedWindowIDs(of: pids)) {
+                    // A window of its app that was up went away: the press closed what the
+                    // item had open (a popover that opened late from the drawer, say), so
+                    // the item takes a press after all. Pressing again opens it.
+                    log("\(bundleID) closed what it had open on the press; pressing it again")
+                    await Task.detached { MenuBarItems.press(element) }.value
+                } else {
+                    log("\(bundleID) ignored the press; clicking it")
+                    self.ignoresPress.insert(bundleID)
+                    await self.click(bundleID)
+                }
             }
             self.watchOpened()
         }

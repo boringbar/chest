@@ -169,6 +169,28 @@ final class MenuBarGeometryTests: XCTestCase {
         XCTAssertFalse(MenuBarGeometry.coversMenuBar(CGRect(x: 400, y: 300, width: 300, height: 200), menuBars: [bar]))
     }
 
+    func testWindowsAwayFromTheMenuBarAreNotWhatAnItemOpened() {
+        // Reported on two 2560×1440 displays side by side with 30-point bars: Wispr Flow's
+        // Flow bar, 120×72 at level 1000, listed at (3780, 1368) in window list coordinates,
+        // pinned to the bottom right of the second display for good.
+        let bars = [CGRect(x: 0, y: 1410, width: 2560, height: 30), CGRect(x: 2560, y: 1410, width: 2560, height: 30)]
+        let flowBar = CGRect(x: 3780, y: 1440 - 1368 - 72, width: 120, height: 72)
+        XCTAssertFalse(MenuBarGeometry.coversMenuBar(flowBar, menuBars: bars))
+        XCTAssertFalse(MenuBarGeometry.hangsFromMenuBar(flowBar, menuBars: bars))
+        // At the bottom centre, its default, or on the first display: the same.
+        XCTAssertFalse(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 1220, y: 0, width: 120, height: 72), menuBars: bars))
+        // A popover's arrow reaches 4 points into the bar; a SwiftUI window extra hangs 2
+        // points below it; a panel may sit a little lower. Each is what an item opened.
+        XCTAssertTrue(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 4000, y: 1410 + 4 - 300, width: 266, height: 300), menuBars: bars))
+        XCTAssertTrue(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 4000, y: 1410 - 2 - 300, width: 266, height: 300), menuBars: bars))
+        XCTAssertTrue(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 1000, y: 1410 - MenuBarGeometry.panelGap - 300, width: 266, height: 300), menuBars: bars))
+        XCTAssertFalse(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 1000, y: 1410 - MenuBarGeometry.panelGap - 301, width: 266, height: 300), menuBars: bars))
+        // A window covering the bar, as an overlay does, does not hang from it.
+        XCTAssertFalse(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 0, y: 0, width: 2560, height: 1440), menuBars: bars))
+        // Nor does a panel in the middle of the screen.
+        XCTAssertFalse(MenuBarGeometry.hangsFromMenuBar(CGRect(x: 1000, y: 600, width: 300, height: 200), menuBars: bars))
+    }
+
     func testMenusListedWithAMargin() {
         // Measured on a 1920×1080 main display with a 30-point bar, in window list (top-left)
         // coordinates: MonitorControl's menu listed on screen as 386×408 at (1344, -44), and
