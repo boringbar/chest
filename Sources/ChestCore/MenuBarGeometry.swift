@@ -34,6 +34,25 @@ public enum MenuBarGeometry {
         }
     }
 
+    /// How far below a menu bar the top edge of something an item opened may sit, in points.
+    /// Chosen, not measured: what was measured on macOS 27 sits much closer (a popover's
+    /// arrow reaches into the bar, a SwiftUI window extra hangs 2 points below it); this
+    /// leaves room for panels an app places a little lower.
+    public static let panelGap: CGFloat = 40
+
+    /// Whether `window` hangs from one of `menuBars`, as what a menu bar item opens (a menu,
+    /// a popover, a panel) does: its top edge at, or a little below, the bar's bottom edge,
+    /// without covering the bar (`coversMenuBar`). Widgets some apps keep on screen for good
+    /// sit elsewhere: Wispr Flow's Flow bar, 120 by 72 points at level 1000, stays at the
+    /// bottom of the active display. Taken for an open panel, it kept every item hidden left
+    /// of the dot in the menu bar once the chest closed.
+    public static func hangsFromMenuBar(_ window: CGRect, menuBars: [CGRect]) -> Bool {
+        !coversMenuBar(window, menuBars: menuBars) && menuBars.contains { bar in
+            window.maxY >= bar.minY - panelGap && window.maxY <= bar.maxY
+                && window.maxX > bar.minX && window.minX < bar.maxX
+        }
+    }
+
     /// How much the margins of a window listed round what it shows may differ, in points.
     public static let marginTolerance: CGFloat = 1
 
