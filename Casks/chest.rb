@@ -29,7 +29,8 @@ cask "chest" do
   ]
 
   caveats <<~EOS
-    Chest needs Accessibility and Full Disk Access, and asks for both on first launch.
-    After switching on Full Disk Access, choose "Quit & Reopen" when macOS asks.
+    Chest requires macOS 27.3 or later.
+    On first launch it walks you through granting System & App Protection Override
+    (formerly Accessibility) and access to two menu bar files.
   EOS
 end

@@ -39,11 +39,11 @@ See [docs/APPROACH.md](docs/APPROACH.md) for how it works and what was ruled out
 
 ## Requirements
 
-- macOS 27 or later.
-- **Accessibility**, to see where items are in the menu bar and to open them from the drawer.
+- macOS 27.3 or later.
+- **System & App Protection Override** (called Accessibility before macOS 27.3), to see where items are in the menu bar and to open them from the drawer. macOS no longer asks for it: in System Settings click **+**, choose Chest, pick **Override System Protections**, and click through the red warning macOS shows for every app with this access.
 - **Two files**, which macOS keeps in a protected place: the "Allow in the Menu Bar" list, to hide items, and the menu bar's layout, to keep the dot at the left end and put items back where you drop them. Chest opens each one's folder in an Open panel; select the file and click **Allow**. That gives Chest that one file and nothing else around it, at once, with no relaunch. A Chest that already has Full Disk Access keeps working without this.
 
-Chest asks for all three on first launch and shows their status. It makes no network connections.
+Chest walks you through all three on first launch and shows their status. It makes no network connections.
 
 ## Install
 
