@@ -12,15 +12,23 @@ enum Permissions {
     static func hasFile(_ file: ProtectedFile) -> Bool { FileAccess.canRead(file) }
     static var allGranted: Bool { hasAccessibility && ProtectedFile.allCases.allSatisfy(hasFile) }
 
-    /// Adds Chest to the Accessibility list and shows the system prompt.
+    /// Asks for Accessibility (System & App Protection Override) and opens its pane of System
+    /// Settings. macOS shows no prompt to an app without the assistive-technology entitlement,
+    /// but the request lists Chest under Recently Requested in the pane's + menu.
     static func requestAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
-        open("Privacy_Accessibility")
+        openSettings("Privacy_Accessibility")
     }
 
-    private static func open(_ anchor: String) {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") else { return }
-        NSWorkspace.shared.open(url)
+    private static func openSettings(_ anchor: String) {
+        let urls = [
+            "x-apple.systempreferences:com.apple.preference.security?\(anchor)",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy",
+            "x-apple.systempreferences:com.apple.preference.security",
+        ]
+        for string in urls {
+            if let url = URL(string: string), NSWorkspace.shared.open(url) { return }
+        }
     }
 }

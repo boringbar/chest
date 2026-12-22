@@ -8,10 +8,13 @@ import SwiftUI
 @MainActor
 final class WelcomeWindowController {
     private var window: NSWindow?
+    private var hosting: NSHostingController<WelcomeView>?
 
     func show() {
         if window == nil {
-            let hosting = NSHostingController(rootView: WelcomeView(onDone: { [weak self] in self?.close() }))
+            let hosting = NSHostingController(rootView: makeView(maxHeight: nil))
+            self.hosting = hosting
+            fitToScreen()
             let window = NSWindow(contentViewController: hosting)
             window.title = "Welcome to Chest"
             window.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -34,16 +37,88 @@ final class WelcomeWindowController {
     func close() {
         window?.close()
     }
+
+    private func makeView(maxHeight: CGFloat?) -> WelcomeView {
+        WelcomeView(
+            maxHeight: maxHeight,
+            onDone: { [weak self] in self?.close() },
+            onAccessibilityGranted: { [weak self] in self?.accessibilityGranted() }
+        )
+    }
+
+    /// The steps for granting Accessibility make the window taller than a 13" screen can
+    /// show. When it would not fit, it takes the screen's height and scrolls, with the button
+    /// pinned below; once the steps go, it fits again and stops scrolling.
+    private func fitToScreen() {
+        guard let hosting else { return }
+        hosting.rootView = makeView(maxHeight: nil)
+        // The title bar sits over the content (full-size content view) and adds to it.
+        let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height
+        let limit = ((window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800) - 40 - titleBar
+        if hosting.view.fittingSize.height > limit {
+            hosting.rootView = makeView(maxHeight: limit)
+        }
+    }
+
+    private func accessibilityGranted() {
+        fitToScreen()
+        comeForward()
+    }
+
+    /// Once Accessibility is granted in System Settings the window would stay behind it, and
+    /// Chest has no Dock icon to bring it back with.
+    private func comeForward() {
+        guard let window, window.isVisible else { return }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+    }
 }
 
 private struct WelcomeView: View {
+    /// Set when the content is taller than the screen allows: it then scrolls.
+    let maxHeight: CGFloat?
     let onDone: () -> Void
+    let onAccessibilityGranted: () -> Void
 
     @State private var hasAccessibility = Permissions.hasAccessibility
     @State private var hasFiles = Dictionary(uniqueKeysWithValues: ProtectedFile.allCases.map { ($0, Permissions.hasFile($0)) })
     private let refresh = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        VStack(spacing: 0) {
+            if maxHeight != nil {
+                ScrollView(.vertical) {
+                    content.padding(.horizontal, 24).padding(.top, 32).padding(.bottom, 20)
+                }
+                Divider()
+                footer.padding(.horizontal, 24).padding(.vertical, 16)
+            } else {
+                content.padding(.horizontal, 24).padding(.top, 32)
+                footer.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 24)
+            }
+        }
+        .frame(width: 460)
+        .frame(height: maxHeight)
+        .onReceive(refresh) { _ in
+            hasAccessibility = Permissions.hasAccessibility
+            for file in ProtectedFile.allCases { hasFiles[file] = Permissions.hasFile(file) }
+        }
+        .onChange(of: hasAccessibility) { _, granted in
+            if granted { onAccessibilityGranted() }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Spacer()
+            Button(hasAccessibility && !hasFiles.values.contains(false) ? "Get Started" : "Later", action: onDone)
+                .keyboardShortcut(.defaultAction)
+                .controlSize(.large)
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
                 AppIcon()
@@ -63,13 +138,19 @@ private struct WelcomeView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 12) {
-                Text("Chest needs Accessibility and two files").font(.headline)
+                Text("Chest needs three permissions").font(.headline)
                 PermissionRow(
-                    title: "Accessibility",
-                    detail: "To see where menu bar items are, and to open them from the drawer.",
+                    title: "System & App Protection Override",
+                    detail: "Called Accessibility before macOS 27.3. To see where menu bar items are, and to open them from the drawer.",
                     isGranted: hasAccessibility,
                     actionTitle: "Open Settings…",
-                    action: Permissions.requestAccessibility
+                    action: Permissions.requestAccessibility,
+                    steps: [
+                        "Click **Open Settings…**, then **+** below the list, and choose **Chest**.",
+                        "Choose **Override System Protections**. With **Choose Apps**, Chest can't see the menu bar items of apps you don't pick.",
+                        "macOS lists everything an app with this access could do. Click **OK** on each item (scroll for all five), then **Allow System & App Protection Override**, and enter your password.",
+                    ],
+                    stepsNote: "macOS shows this red warning for every app that uses Accessibility. Chest only reads the menu bar and opens its items."
                 )
                 ForEach(ProtectedFile.allCases, id: \.self) { file in
                     PermissionRow(
@@ -81,20 +162,6 @@ private struct WelcomeView: View {
                     )
                 }
             }
-
-            HStack {
-                Spacer()
-                Button(hasAccessibility && !hasFiles.values.contains(false) ? "Get Started" : "Later", action: onDone)
-                    .keyboardShortcut(.defaultAction)
-                    .controlSize(.large)
-            }
-        }
-        .padding(24)
-        .padding(.top, 8)
-        .frame(width: 460)
-        .onReceive(refresh) { _ in
-            hasAccessibility = Permissions.hasAccessibility
-            for file in ProtectedFile.allCases { hasFiles[file] = Permissions.hasFile(file) }
         }
     }
 }
@@ -135,8 +202,37 @@ private struct PermissionRow: View {
     let isGranted: Bool
     let actionTitle: String
     let action: () -> Void
+    /// How to grant it by hand, shown until it is granted.
+    var steps: [LocalizedStringKey] = []
+    var stepsNote: String?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if !isGranted && !steps.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(index + 1).").monospacedDigit()
+                            Text(step).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let stepsNote {
+                        Text(stepsNote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .font(.callout)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+                .padding(.leading, 28)
+            }
+        }
+    }
+
+    private var header: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: isGranted ? "checkmark.circle.fill" : "circle.dashed")
                 .font(.system(size: 16))
