@@ -1,6 +1,6 @@
 cask "chest" do
-  version "0.2.8"
-  sha256 "e94918d34d1fd45ff278f3adb9168b78749d3a76ec16a3e19b58b3e6d987d35f"
+  version "0.2.9"
+  sha256 "eee20a8fcd595257565045c7c1bb377dc460190c2367a3ceb6323328b2e6ce6c"
 
   url "https://files.boringbar.app/chest/Chest-#{version}.zip"
   name "Chest"
